@@ -26,10 +26,17 @@ resolve_known_repo_transitions() {
         sudo pacman -S --needed --noconfirm --noprogressbar --quiet --ask 4 geocode-glib
     fi
 
-    if echo "$repo_updates" | grep -q "^nodejs-lts-jod " && pacman -Qqe | grep -q "^nodejs-lts-iron$"; then
+    if pacman -Qu nodejs-lts-jod >/dev/null 2>&1 && pacman -Qqe | grep -q "^nodejs-lts-iron$"; then
         status "Removing obsolete nodejs-lts-iron package to resolve conflict with nodejs-lts-jod..."
         # Cascade remove to automatically uninstall packages that strictly depend on nodejs-lts-iron
         sudo pacman -Rcns --noconfirm nodejs-lts-iron
+    fi
+
+    local dropped_lib32=()
+    readarray -t dropped_lib32 < <(dropped_lib32_packages)
+    if [[ ${#dropped_lib32[@]} -gt 0 ]]; then
+        status "Removing 32-bit libraries that the repositories dropped: ${dropped_lib32[*]}..."
+        sudo pacman -Rdd --noconfirm --noprogressbar "${dropped_lib32[@]}"
     fi
 }
 
@@ -269,12 +276,14 @@ update_system_packages() {
         run_pacman_transaction -Sy --noconfirm --noprogressbar || return 1
     fi
 
-    resolve_known_repo_transitions
-
-    # Update keyrings first if there are keyring updates pending
-    if echo "$repo_updates" | grep -q "keyring"; then
+    # The keyrings go first: an old keyring lacks the keys of newer packagers, also for the
+    # packages that the transitions install. The synced databases tell, also when the update
+    # upgrades the system packages before it lists the updates.
+    if pacman -Qu archlinux-keyring manjaro-keyring >/dev/null 2>&1; then
         refresh_keyrings
     fi
+
+    resolve_known_repo_transitions
 
     if ! run_pacman_transaction -Su --noconfirm --noprogressbar; then
         # If update fails, try refreshing keyring and retrying
@@ -406,8 +415,15 @@ run_update() {
     fi
 
     if ! ensure_update_tools; then
-        status "Could not install pacman-contrib, which the update needs."
-        return 1
+        status "Could not install pacman-contrib, which the update needs to list the updates. This system's package databases are probably out of date."
+        if ! update_confirm "Update all system packages first?"; then
+            status "Update cancelled."
+            return 0
+        fi
+        if ! update_system_packages || ! ensure_update_tools; then
+            status "The system packages could not be updated. Check the errors above and run the update again."
+            return 1
+        fi
     fi
 
     find_updates || return 1
@@ -472,6 +488,12 @@ finish_without_updates() {
     local failed=false
     run_update_migrations || failed=true
     report_firmware
+
+    # The system packages may have been upgraded before the updates were listed.
+    if ! check_update_log "${MANJIKAZE_UPDATE_LOG:-}"; then
+        status "The update doesn't offer a reboot until that is fixed."
+        return 1
+    fi
     offer_reboot
 
     if [ "$failed" = true ]; then
