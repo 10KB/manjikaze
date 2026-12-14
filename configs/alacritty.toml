@@ -1,12 +1,13 @@
 [env]
 TERM = "xterm-256color"
 
-[keyboard]
-bindings = [
-{ key = "F11", action = "ToggleFullscreen" }
-]
-
 [font]
 normal = { family = "CaskaydiaMono Nerd Font", style = "Regular" }
 bold = { family = "CaskaydiaMono Nerd Font", style = "Bold" }
 italic = { family = "CaskaydiaMono Nerd Font", style = "Italic" }
+
+# Tools such as Claude Code's /terminal-setup append their own [[keyboard.bindings]].
+# An inline `bindings = [...]` next to those is a duplicate key and breaks the config.
+[[keyboard.bindings]]
+key = "F11"
+action = "ToggleFullscreen"
