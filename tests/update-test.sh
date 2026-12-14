@@ -21,7 +21,13 @@ case "$1" in
     confirm) [[ -z ${GUM_DECLINE:-} || ! "$*" =~ $GUM_DECLINE ]] ;;
     choose) cat ;;
 esac'
-stub sudo 'echo "sudo $*" >> "$TEST_TMP/order"
+# With STALE_DATABASES, packages can only be installed once the package databases are synced: until
+# then they name versions that the mirrors no longer have.
+stub sudo 'if [[ -n ${STALE_DATABASES:-} && "$*" == *"pacman -S "* ]] && ! grep -q "pacman -Sy" "$TEST_TMP/order" 2> /dev/null; then
+    echo "sudo $* (404)" >> "$TEST_TMP/order"
+    exit 1
+fi
+echo "sudo $*" >> "$TEST_TMP/order"
 if [[ "$*" == *"pacman -Su"* ]]; then printf "%s\n" "${PACMAN_OUTPUT:-}"; fi
 [[ -z ${SUDO_FAIL:-} || ! "$*" =~ $SUDO_FAIL ]]'
 stub checkupdates 'echo checkupdates >> "$TEST_TMP/order"
@@ -29,8 +35,14 @@ if [[ -n ${REPO_UPDATES:-} ]]; then echo "$REPO_UPDATES"; else exit 2; fi'
 stub yay 'if [[ $1 == -Qua ]]; then echo "${AUR_UPDATES:-}"; exit 0; fi
 echo "yay $*" >> "$TEST_TMP/order"
 [[ $1 != -Si && -z ${YAY_FAIL:-} ]]'
+# pacman-contrib is installed unless STALE_DATABASES is set, and KEYRING_UPDATES gives the keyrings
+# an update.
 stub pacman 'echo "pacman $*" >> "$TEST_TMP/order"
-[[ $1 == -Qo && -z ${KERNEL_REPLACED:-} ]]'
+case "$*" in
+    "-Qi pacman-contrib") [[ -z ${STALE_DATABASES:-} ]] ;;
+    "-Qu archlinux-keyring manjaro-keyring") [[ -n ${KEYRING_UPDATES:-} ]] ;;
+    *) [[ $1 == -Qo && -z ${KERNEL_REPLACED:-} ]] ;;
+esac'
 stub modinfo '[[ -n ${NVIDIA_INSTALLED:-} ]] && echo "$NVIDIA_INSTALLED"'
 stub fwupdmgr 'echo "fwupdmgr $*" >> "$TEST_TMP/order"
 case "$1" in
@@ -60,6 +72,7 @@ new_manjikaze() {
     printf '#!/bin/bash\nset -e\n\necho migration >> "$TEST_TMP/order"\n' > "$MANJIKAZE/migrations/1000000001_pending.sh"
     export REPO_UPDATES="htop 3.3.0-1 -> 3.4.0-1" AUR_UPDATES="yazi-bin 1.0-1 -> 1.1-1"
     export GUM_DECLINE="" SUDO_FAIL="" YAY_FAIL="" PACMAN_OUTPUT="" FREE_BYTES=107374182400
+    export STALE_DATABASES="" KEYRING_UPDATES=""
     # The running kernel is installed, and there is no microcode or NVIDIA driver.
     export UPDATE_KERNEL_MODULES_DIR="$TEST_TMP/modules" UPDATE_BOOT_DIR="$TEST_TMP/boot" UPDATE_SYS_MODULE_DIR="$TEST_TMP/sys"
     export KERNEL_REPLACED="" NVIDIA_INSTALLED="" FIRMWARE_JSON='{"Devices": []}' MISE_OUTDATED=""
@@ -135,6 +148,27 @@ run "$MANJIKAZE/bin/manjikaze" update
 ! ran "^migration$" || fail "a failed upgrade stops before the migrations" "$(cat "$ORDER")"
 ! ran "^yay -S" || fail "a failed upgrade stops before the AUR packages" "$(cat "$ORDER")"
 pass "a failed system upgrade stops the update"
+
+new_manjikaze
+export STALE_DATABASES=1 KEYRING_UPDATES=1 REPO_UPDATES=""
+run "$MANJIKAZE/bin/manjikaze" update
+[[ $exit_code -eq 0 ]] || fail "an update with out-of-date package databases succeeds" "$(errors)"
+upgrade=$(line_of "pacman -Su")
+keyrings=$(line_of "^sudo pacman -S --needed --noconfirm archlinux-keyring manjaro-keyring")
+contrib=$(line_of "^sudo pacman -S .*pacman-contrib$")
+listed=$(line_of "^checkupdates$")
+migration=$(line_of "^migration$")
+aur=$(line_of "^yay -S --needed .*yazi-bin")
+[[ -n $upgrade && -n $contrib && -n $listed ]] && ((upgrade < contrib && contrib < listed)) ||
+    fail "the system packages are upgraded first, then pacman-contrib is installed and the updates are listed" "$(cat "$ORDER")"
+[[ -n $keyrings ]] && ((keyrings < upgrade)) || fail "the keyrings are refreshed before the upgrade" "$(cat "$ORDER")"
+[[ -n $migration && -n $aur ]] && ((upgrade < migration && migration < aur)) ||
+    fail "the migrations and AUR packages follow the upgrade" "$(cat "$ORDER")"
+new_manjikaze
+export STALE_DATABASES=1 GUM_DECLINE="Update all system packages first"
+run "$MANJIKAZE/bin/manjikaze" update
+! ran "pacman -Su" && ! ran "^migration$" || fail "declining the upgrade stops the update" "$(cat "$ORDER")"
+pass "out-of-date package databases get the system packages upgraded first"
 
 new_manjikaze
 export FREE_BYTES=$((2 * 1024 * 1024 * 1024)) GUM_DECLINE="Update anyway"
@@ -335,3 +369,41 @@ remaining=("$UPDATE_LOG_DIR"/update-*.log)
     fail "the oldest logs are the ones removed"
 [[ $new_log == "$UPDATE_LOG_DIR"/update-*.log ]] || fail "new_update_log prints a path in the log directory" "$new_log"
 pass "the newest logs are kept"
+
+# dropped_lib32_packages on its own. The pacman below knows which packages are installed, which are
+# in the repositories, and what requires each.
+source "$ROOT/lib/common.sh"
+status() { echo "$1" >&2; }
+declare -A required_by
+pacman() {
+    case $1 in
+        -Si) [[ " $in_repos " == *" $2 "* ]] ;;
+        -Qi)
+            shift
+            local pkg found=1
+            for pkg; do
+                [[ " $installed " == *" $pkg "* ]] || continue
+                found=0
+                printf 'Name            : %s\nRequired By     : %s\n\n' "$pkg" "${required_by[$pkg]:-None}"
+            done
+            return $found
+            ;;
+    esac
+}
+installed="lib32-audit lib32-libcap lib32-pam lib32-systemd"
+in_repos="lib32-systemd"
+required_by=([lib32-audit]=lib32-pam [lib32-pam]=lib32-libcap [lib32-libcap]=lib32-systemd)
+run dropped_lib32_packages
+[[ $(output) == $'lib32-audit\nlib32-libcap\nlib32-pam' ]] ||
+    fail "dropped libraries that only each other and repository packages require are listed" "$(output)"
+
+in_repos="lib32-systemd lib32-libcap"
+run dropped_lib32_packages
+[[ $(output) == $'lib32-audit\nlib32-pam' ]] || fail "a library the repositories still have isn't listed" "$(output)"
+
+in_repos="lib32-systemd"
+required_by[lib32-pam]="lib32-libcap  some-aur-app"
+run dropped_lib32_packages
+[[ -z $(output) ]] || fail "nothing is listed while a package from elsewhere requires one of them" "$(output)"
+grep -q "some-aur-app" "$TEST_TMP/err" || fail "the update says which package keeps them" "$(errors)"
+pass "32-bit libraries that the repositories dropped are removed, unless a package from elsewhere requires them"

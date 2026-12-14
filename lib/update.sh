@@ -27,9 +27,10 @@ update_has_free_space() {
     [[ ! $free =~ ^[0-9]+$ ]] || ((free >= UPDATE_MIN_FREE_GIB * 1024 * 1024 * 1024))
 }
 
-# checkupdates and paccache come with pacman-contrib.
+# checkupdates and paccache come with pacman-contrib. The install fails on a system that wasn't
+# updated for months: its package databases name versions that the mirrors no longer have.
 ensure_update_tools() {
-    if command -v checkupdates > /dev/null && command -v paccache > /dev/null; then
+    if is_installed pacman-contrib; then
         return 0
     fi
 
@@ -57,6 +58,31 @@ list_repo_updates() {
 prune_package_cache() {
     status "Removing older package versions from the package cache..."
     sudo paccache -rk2 || status "Could not prune the package cache."
+}
+
+# Prints the installed 32-bit libraries that the repositories dropped and that only packages from
+# the repositories require. lib32-audit and lib32-libcap require the versions of audit and libcap
+# they were built with, so the upgrade can't update those while they are installed. The upgrade
+# itself can't remove them: the installed lib32-systemd still requires lib32-libcap.
+dropped_lib32_packages() {
+    local dropped=() pkg requirer
+    for pkg in lib32-audit lib32-libcap lib32-libnsl lib32-libtirpc lib32-pam; do
+        if is_installed "$pkg" && ! pacman -Si "$pkg" &> /dev/null; then
+            dropped+=("$pkg")
+        fi
+    done
+    if [[ ${#dropped[@]} -eq 0 ]]; then
+        return 0
+    fi
+
+    for requirer in $(pacman -Qi "${dropped[@]}" 2> /dev/null | awk -F' : ' '/^Required By/ && $2 != "None" {print $2}'); do
+        if [[ " ${dropped[*]} " != *" $requirer "* ]] && ! pacman -Si "$requirer" &> /dev/null; then
+            status "Keeping ${dropped[*]}: $requirer, which isn't from the repositories, requires them."
+            return 0
+        fi
+    done
+
+    printf '%s\n' "${dropped[@]}"
 }
 
 # An upgrade of systemd re-executes the system manager and every user manager halfway through the
