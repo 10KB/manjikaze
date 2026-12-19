@@ -105,6 +105,39 @@ hyprland_install_packages() {
     done
 }
 
+# Session services. These units belong to Manjikaze, so they are always refreshed.
+hyprland_deploy_units() {
+    local unit
+
+    mkdir -p "$HOME/.config/systemd/user"
+    for unit in "$MANJIKAZE_DIR"/configs/systemd/user/*; do
+        sed "s|__MANJIKAZE_DIR__|$MANJIKAZE_DIR|g" "$unit" >"$HOME/.config/systemd/user/$(basename "$unit")"
+    done
+    systemctl --user daemon-reload
+}
+
+# Builds the bar and quick settings from the defaults and the bar.d extensions. When they were changed
+# by hand, offers to move those changes into an extension so that updates reach the rest.
+hyprland_build_bar() {
+    local bar="$MANJIKAZE_DIR/bin/hypr/manjikaze-hypr-bar" code=0
+
+    "$bar" build || code=$?
+    if [[ $code -eq 1 ]]; then
+        status "The top bar could not be built; see the messages above."
+        return 0
+    elif [[ $code -ne 2 ]]; then
+        return 0
+    fi
+
+    if gum confirm "Your top bar or quick settings were changed by hand. Move those changes into ~/.config/manjikaze/bar.d/imported.json, so Manjikaze can keep the rest up to date? A backup is kept."; then
+        if "$bar" import && "$bar" build --replace; then
+            status "Your changes are now an extension: ~/.config/manjikaze/bar.d/imported.json."
+            return 0
+        fi
+    fi
+    status "Kept your top bar and quick settings as they are. Run 'manjikaze-hypr-bar import' to switch later."
+}
+
 install() {
     local waybar_package waybar_type
 

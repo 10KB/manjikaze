@@ -1,0 +1,11 @@
+[Unit]
+Description=Rebuild the top bar and quick settings when a bar.d extension changes
+Documentation=https://manjikaze.10kb.nl/features/hyprland#top-bar-and-quick-settings
+PartOf=graphical-session.target
+After=graphical-session.target
+
+# Also fires when a directory appears later, or a file in it is added, changed or removed.
+[Path]
+PathChanged=%E/manjikaze/bar.d
+PathChanged=/usr/local/share/manjikaze/bar.d
+PathChanged=/usr/share/manjikaze/bar.d

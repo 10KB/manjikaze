@@ -63,17 +63,10 @@ for file in "$MANJIKAZE_DIR"/configs/elephant/*.toml; do
     hyprland_deploy "$file" "$HOME/.config/elephant/$(basename "$file")"
 done
 
-hyprland_deploy "$MANJIKAZE_DIR/configs/waybar/config.jsonc" "$HOME/.config/waybar/config.jsonc"
-hyprland_deploy "$MANJIKAZE_DIR/configs/waybar/style.css" "$HOME/.config/waybar/style.css"
-hyprland_deploy "$MANJIKAZE_DIR/configs/swaync/config.json" "$HOME/.config/swaync/config.json"
-hyprland_deploy "$MANJIKAZE_DIR/configs/swaync/style.css" "$HOME/.config/swaync/style.css"
+# The bar and quick settings are built from Manjikaze's defaults and the extensions in bar.d.
+hyprland_build_bar
 
-# Session services. These units belong to Manjikaze, so they are always refreshed.
-mkdir -p "$HOME/.config/systemd/user"
-for unit in "$MANJIKAZE_DIR"/configs/systemd/user/*; do
-    sed "s|__MANJIKAZE_DIR__|$MANJIKAZE_DIR|g" "$unit" >"$HOME/.config/systemd/user/$(basename "$unit")"
-done
-systemctl --user daemon-reload
+hyprland_deploy_units
 
 # Launcher entries for Manjikaze's own tools, so Walker finds them.
 mkdir -p "$HOME/.local/share/applications"
