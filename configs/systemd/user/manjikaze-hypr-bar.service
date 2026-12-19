@@ -1,0 +1,13 @@
+[Unit]
+Description=Build the top bar and quick settings from the bar.d extensions
+Documentation=https://manjikaze.10kb.nl/features/hyprland#top-bar-and-quick-settings
+PartOf=graphical-session.target
+After=graphical-session.target
+# At login the bar starts with what packages added while you were away.
+Before=waybar.service swaync.service
+
+[Service]
+Type=oneshot
+ExecStart=__MANJIKAZE_DIR__/bin/hypr/manjikaze-hypr-bar build --notify
+# 2: a file was changed by hand and kept; the build reports that itself.
+SuccessExitStatus=2

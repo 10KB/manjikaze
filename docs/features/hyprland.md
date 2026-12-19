@@ -12,7 +12,7 @@ GNOME stays installed. You choose the desktop on the login screen and can switch
 
 To pick a desktop on the login screen, click your name: the gear icon next to **Sign In** offers **Hyprland (uwsm-managed)** and **GNOME**. With a YubiKey inserted, the login screen signs you in without asking for a password and you never see the gear, so remove the key first. The desktop you pick there becomes the default for automatic login.
 
-Run **Configuration → Hyprland desktop** again at any time to update the configuration files or to change the default desktop. Files you changed yourself are only replaced after you confirm, and a backup is kept.
+Run **Configuration → Hyprland desktop** again at any time to update the configuration files or to change the default desktop. Files you changed yourself are only replaced after you confirm, and a backup is kept. The top bar and quick settings are built from extensions instead; see [Top bar and quick settings](#top-bar-and-quick-settings).
 
 ## First Steps
 
@@ -188,13 +188,73 @@ manjikaze_apps = { terminal = "kitty", editor = "code" }
 
 Hyprland reloads the configuration as soon as you save the file. Since version 0.55 Hyprland is configured in Lua; see the [Hyprland wiki](https://wiki.hypr.land/Configuring/Start/) for all options.
 
-Other configuration files:
+### Top bar and quick settings
+
+The top bar ([Waybar](https://github.com/Alexays/Waybar/wiki/Configuration)) and quick settings ([swaync](https://github.com/ErikReider/SwayNotificationCenter)) are built from Manjikaze's defaults and the extensions in `~/.config/manjikaze/bar.d`. Updating Manjikaze improves the defaults, and your extensions stay as they are. Don't edit the files in `~/.config/waybar/` and `~/.config/swaync/` themselves: once changed by hand, a file is no longer rebuilt.
+
+An extension is a JSON file. This one adds an icon to the system menu in the bar and a toggle to quick settings:
+
+```json
+{
+  "description": "Headset mode for video calls",
+  "waybar": {
+    "config": {
+      "custom/headset": { "exec": "headset waybar", "return-type": "json", "interval": 5, "on-click": "headset toggle" }
+    },
+    "place": { "custom/headset": "group/system before pulseaudio" }
+  },
+  "swaync": {
+    "quick-settings": [
+      {
+        "label": "󰋎  Meeting",
+        "type": "toggle",
+        "command": "if [ $SWAYNC_TOGGLE_STATE = true ]; then headset on; else headset off; fi",
+        "update-command": "headset status"
+      }
+    ]
+  }
+}
+```
+
+Save it as `~/.config/manjikaze/bar.d/headset.json` and the bar and quick settings rebuild right away. Everything in an extension is optional:
+
+| Key | Purpose |
+|-----|---------|
+| `waybar.config` | Merged into the Waybar configuration: new modules, and changes to existing modules or to the bar itself. A list such as `modules-right` is replaced as a whole. |
+| `waybar.place` | Where a module goes: `modules-left`, `modules-center`, `modules-right` or a group such as `group/system`, optionally followed by `before` or `after` and the module next to it. |
+| `waybar.remove` | Modules to take out of the bar, for example `["battery"]`. |
+| `swaync.quick-settings` | Buttons for quick settings. Toggles follow the last toggle, other buttons follow those. |
+| `swaync.config` | Merged into the swaync configuration. |
+| `description` | What the extension is for. |
+
+To change only a setting, leave out the rest. This makes the clock show just the time and removes the battery icon:
+
+```json
+{ "waybar": { "config": { "clock": { "format": "{:%H:%M}" } }, "remove": ["battery"] } }
+```
+
+Styles go next to the extension: `headset.waybar.css` for the bar and `headset.swaync.css` for quick settings and notifications. They follow Manjikaze's style, so colors such as `@accent` work there too.
+
+swaync runs a button's commands as `/bin/sh -c "<command>"`, so a command can't contain double quotes or backslashes. The build leaves such a button out and says why.
+
+Packages can bring extensions too, in `/usr/share/manjikaze/bar.d`. Those apply first and yours after them, each in alphabetical order, so your extensions can change what a package adds. A file of yours with the same name replaces the package's extension, and one with just `{}` turns it off.
+
+| Command | Purpose |
+|---------|---------|
+| `manjikaze-hypr-bar list` | Shows the extensions in the order they apply |
+| `manjikaze-hypr-bar build` | Rebuilds the bar and quick settings, and shows mistakes in the extensions |
+| `manjikaze-hypr-bar import` | Moves changes you made by hand to the bar or quick settings into `~/.config/manjikaze/bar.d/imported.json` |
+
+A rebuild also runs at login and whenever a file in a `bar.d` directory changes; it then shows mistakes as a notification. When an extension isn't valid JSON, the bar keeps its current configuration.
+
+If you changed the bar or quick settings by hand before, **Configuration → Hyprland desktop** and the Manjikaze update that introduced extensions offer to move those changes into an extension. You can also do it yourself: run `manjikaze-hypr-bar import`, check `imported.json`, then run `manjikaze-hypr-bar build --replace`. The files it replaces stay next to the new ones as a `.bak` backup.
+
+### Other configuration files
 
 | File | Purpose |
 |------|---------|
-| `~/.config/waybar/` | Top bar |
+| `~/.config/manjikaze/bar.d/` | Top bar and quick settings, see above |
 | `~/.config/walker/`, `~/.config/elephant/` | Launcher |
-| `~/.config/swaync/` | Notifications and quick settings |
 | `~/.config/hypr/hyprlock.conf`, `hypridle.conf`, `hyprpaper.conf` | Lock screen, idle timeouts, wallpaper |
 | `~/.config/uwsm/env-hyprland` | Session environment |
 
