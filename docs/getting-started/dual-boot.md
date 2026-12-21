@@ -108,7 +108,7 @@ Complete the regular [preparations](preparations.md) first. Then, in the existin
 
 ### Installation
 
-Follow the [installation guide](installation.md), but use manual partitioning in step 5 (Disk Partitioning) instead of "Erase disk":
+Follow the [installation guide](installation.md), but use manual partitioning in step 5 (Disk Partitioning) instead of "Erase disk". If you want to overwrite an existing partition instead of using free space, see [Replacing an Existing Partition](#replacing-an-existing-partition).
 
 1. **Choose "Manual partitioning"**
    - Select your SSD
@@ -132,6 +132,23 @@ Follow the [installation guide](installation.md), but use manual partitioning in
 5. **Continue with the regular installation**
    - Finish the [Manjaro installation](installation.md#manjaro-installation) and the [Manjikaze installation](installation.md#manjikaze-installation) as usual, including the YubiKey setup
 
+### Replacing an Existing Partition
+
+If you want Manjikaze to take the place of an operating system you no longer need, and keep another one, "Replace a partition" is a simpler alternative to steps 1 to 3 above. It overwrites the partition you select, so you don't have to shrink anything first.
+
+1. **Choose "Replace a partition"**
+   - Select the partition of the operating system you want to remove. Everything on it is erased
+   - Check **Encrypt system** and enter your secure password twice
+   - Calamares reuses the existing ESP without formatting it
+
+2. **Check the summary**
+   - Only the partition you selected may be marked for formatting. The ESP must only be mounted at `/boot/efi`
+   - Check that the file system is `ext4` and that `/boot` is not on a separate unencrypted partition
+   - If anything else is formatted or deleted, go back
+
+3. **Continue with the regular installation** as in step 5 above
+   - You can't choose a swap option in this mode. See [Add swap](#after-installation)
+
 ### After Installation
 
 1. **Check that both systems start**
@@ -148,7 +165,19 @@ Follow the [installation guide](installation.md), but use manual partitioning in
 
    - If Windows asks for the recovery key on the first start, enter it once. Windows then accepts the new boot configuration
 
-3. **Fix the clock** if needed. See [Clock Differences](#clock-differences)
+3. **Add swap** if you want it
+   - Manual partitioning doesn't create swap, and "Replace a partition" doesn't offer it either. Only "Erase disk" does
+   - A swap file on the encrypted root is enough. This example creates 8 GB:
+
+   ```bash
+   sudo mkswap -U clear --size 8G --file /swapfile
+   sudo swapon /swapfile
+   echo '/swapfile none swap defaults 0 0' | sudo tee -a /etc/fstab
+   ```
+
+   - Hibernation needs extra resume configuration in the encrypted initramfs and is not supported. Use suspend instead
+
+4. **Fix the clock** if needed. See [Clock Differences](#clock-differences)
 
 ## Install Another OS Next to Manjikaze
 
