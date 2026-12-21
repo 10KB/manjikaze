@@ -97,9 +97,9 @@ mise ls-remote node
 
 mise reads these files, each one going before the ones above it:
 
-1. **Manjikaze's defaults**: `~/.config/mise/conf.d/manjikaze.toml`
-2. **Your global config**: `~/.config/mise/config.toml`
-3. **Project config**: `mise.toml` in the project directory, and `.nvmrc` or `.node-version` for Node.js
+1. `~/.config/mise/conf.d/manjikaze.toml` has Manjikaze's defaults.
+2. `~/.config/mise/config.toml` has your own versions and settings for every shell.
+3. A project's `mise.toml` has the project's versions, and so do `.nvmrc` and `.node-version` for Node.js.
 
 Example `mise.toml`:
 
