@@ -225,6 +225,20 @@ ran "^mise outdated --json claude \(age 24h\)$" || fail "only releases that are 
 ran "^mise upgrade claude \(age 24h\)$" || fail "the update upgrades the tools on latest" "$(cat "$ORDER")"
 pass "tools on latest get the newest release that is a day old"
 
+new_manjikaze
+export REPO_UPDATES="" AUR_UPDATES=""
+mkdir -p "$MANJIKAZE/configs" "$HOME/.config/mise/conf.d"
+printf '[settings]\njobs = 4\n\n[tools]\nnode = "26"\npython = "3.14"\n' > "$MANJIKAZE/configs/mise.toml"
+printf '[tools]\nnode = "24"\npython = "3.14"\n' > "$HOME/.config/mise/conf.d/manjikaze.toml"
+export MISE_OUTDATED='{"python": {"name": "python", "requested": "3.14", "current": "3.14.8", "latest": "3.14.11"}}'
+run "$MANJIKAZE/bin/manjikaze" update -y
+[[ $exit_code -eq 0 ]] || fail "an update with only a newer Python succeeds" "$(errors)"
+cmp -s "$MANJIKAZE/configs/mise.toml" "$HOME/.config/mise/conf.d/manjikaze.toml" ||
+    fail "the update brings the versions of Manjikaze's defaults" "$(cat "$HOME/.config/mise/conf.d/manjikaze.toml")"
+said "python (3.14.8 → 3.14.11)" || fail "the update lists the newer release within a default's version" "$(output)"
+ran "^mise upgrade node python \(age 24h\)$" || fail "the update upgrades Node.js and Python within their versions" "$(cat "$ORDER")"
+pass "Node.js and Python follow Manjikaze's versions and get their newest release within them"
+
 new_git_install
 export GUM_DECLINE=".*"
 run "$HOME/.manjikaze/bin/manjikaze" update -y

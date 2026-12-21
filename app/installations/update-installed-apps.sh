@@ -111,8 +111,8 @@ find_updates() {
     fi
 
     # Tool versions the global mise configuration asks for but that aren't installed, such as a
-    # version that a Manjikaze update pinned, and newer releases of the tools Manjikaze keeps on
-    # "latest".
+    # version that a Manjikaze update pinned, and newer releases within the versions of the tools
+    # Manjikaze keeps on "latest" or on a major such as Node.js 24.
     mise_missing=""
     mise_outdated=""
     mise_count=0

@@ -334,13 +334,29 @@ install_system_file() {
 # in Manjikaze reaches every workstation with the next update.
 MISE_MANAGED_DIR="$HOME/.config/mise/conf.d"
 
-# "latest" means the newest release that is at least this old, so a broken or compromised
-# release has time to come to light. Pinned versions don't depend on it.
+# "latest", or a version such as "24", means the newest matching release that is at least this
+# old, so a broken or compromised release has time to come to light. Exact versions don't
+# depend on it.
 MISE_MANAGED_MIN_RELEASE_AGE="24h"
 
 # From $HOME, so the mise.toml of a project doesn't apply.
 managed_mise() {
     (cd "$HOME" && MISE_MINIMUM_RELEASE_AGE=$MISE_MANAGED_MIN_RELEASE_AGE mise "$@")
+}
+
+# Manjikaze's defaults for every shell, from configs/mise.toml: the versions of Node.js, Python
+# and Yarn, and mise's settings. Unlike the tools of install_mise_tool, they get no links in
+# ~/.local/bin, so desktop apps keep the system's Python.
+MISE_DEFAULTS_FILE="$MISE_MANAGED_DIR/manjikaze.toml"
+
+install_mise_defaults() {
+    mkdir -p "$MISE_MANAGED_DIR"
+    cp "$MANJIKAZE_DIR/configs/mise.toml" "$MISE_DEFAULTS_FILE"
+}
+
+# The tools in the [tools] table of configs/mise.toml.
+mise_default_tools() {
+    awk '/^\[/ { tools = ($0 == "[tools]") } tools && /^[a-z]/ { print $1 }' "$MANJIKAZE_DIR/configs/mise.toml"
 }
 
 # The version in the line <tool> = "<version>" or <tool> = { version = "<version>", ... } of
@@ -462,19 +478,30 @@ link_mise_tools() {
     done < <(managed_mise_tools)
 }
 
-# Copies the versions this Manjikaze sets over the managed files of the tools that are installed.
+# Copies the versions this Manjikaze sets over the managed files that are installed.
 refresh_mise_tools() {
     local tool
+    if [[ -f $MISE_DEFAULTS_FILE ]]; then
+        install_mise_defaults
+    fi
     while read -r tool; do
         cp "$MANJIKAZE_DIR/configs/mise/$tool.toml" "$MISE_MANAGED_DIR/manjikaze-$tool.toml"
     done < <(managed_mise_tools)
 }
 
-# Prints "<tool> <installed version> <newer version>" for the tools on "latest" that have a
-# release that is old enough.
+# The tools of install_mise_tool and, once installed, those of Manjikaze's defaults.
+upgradable_mise_tools() {
+    managed_mise_tools
+    if [[ -f $MISE_DEFAULTS_FILE ]]; then
+        mise_default_tools
+    fi
+}
+
+# Prints "<tool> <installed version> <newer version>" for the tools with a newer release within
+# their version, such as "latest" or "24", that is old enough.
 outdated_mise_tools() {
     local tools
-    readarray -t tools < <(managed_mise_tools)
+    readarray -t tools < <(upgradable_mise_tools)
     if [[ ${#tools[@]} -eq 0 ]]; then
         return 0
     fi
@@ -482,10 +509,11 @@ outdated_mise_tools() {
         jq -r '.[] | select(.current != null) | "\(.name) \(.current) \(.latest)"' || true
 }
 
-# Installs the managed tools that are missing and upgrades the ones on "latest".
+# Installs the tools that are missing and upgrades each to its newest release within its version.
+# mise keeps the previous release, along with what was installed into it.
 upgrade_mise_tools() {
     local tools
-    readarray -t tools < <(managed_mise_tools)
+    readarray -t tools < <(upgradable_mise_tools)
     if [[ ${#tools[@]} -eq 0 ]]; then
         return 0
     fi

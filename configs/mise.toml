@@ -1,9 +1,13 @@
+# Managed by Manjikaze: every update overwrites this file. Your own ~/.config/mise/config.toml
+# goes before it, and a project's mise.toml goes before both.
 [settings]
-experimental = false
 jobs = 4
-verbose = false
+# A project that pins Node.js in .nvmrc or .node-version gets that version.
+idiomatic_version_file_enable_tools = ["node"]
 
-# Global tool versions go here
+# Updates install the newest release within these versions. Manjikaze moves Node.js and Python
+# to their next version in a release of its own.
 [tools]
-node = "lts"
-python = "latest"
+node = "24"
+python = "3.14"
+yarn = "1"

@@ -2,20 +2,20 @@ install() {
     install_package "mise" aur
     activate_zsh_plugin "mise"
 
-    if [ ! -d ~/.config/mise ]; then
-        mkdir -p ~/.config/mise
-        cp "$MANJIKAZE_DIR/configs/mise.toml" ~/.config/mise/config.toml
-        status "Configured mise with default settings"
+    # pipx runs on the system's Python, so it stays when mise installs a newer Python.
+    install_package "python-pipx"
+
+    install_mise_defaults
+    status "Installing Node.js, Python and Yarn with mise..."
+    local tools
+    readarray -t tools < <(mise_default_tools)
+    if ! managed_mise install "${tools[@]}"; then
+        status "Failed to install Node.js, Python and Yarn with mise."
+        return 1
     fi
-
-    status "Installing default runtimes (Node.js LTS and Python)..."
-    mise install node python
-
-    status "Installing essential global packages..."
-    mise exec -- npm install -g yarn
-    mise exec -- pip install pipx
 }
 
 uninstall() {
+    rm -f "$MISE_DEFAULTS_FILE"
     uninstall_package "mise" aur
 }
