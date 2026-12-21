@@ -13,6 +13,7 @@ The usual setup adds you to the `docker` group. That group can reach the root da
 - Manjikaze doesn't set `DOCKER_HOST` for the desktop session. That would send every program to one socket, including programs that otherwise check which user's daemon a container belongs to. A program that only reads `DOCKER_HOST` can get it in the shell you start it from.
 - Logs are limited to 5 files of 10 MB per container, in `~/.config/docker/daemon.json`. The rootless daemon doesn't read `/etc/docker/daemon.json`.
 - You are not in the `docker` group, and the root daemon (`docker.service` and `docker.socket`) is off.
+- AppArmor 5 lets `curl` write only in home directories and `/tmp`. The rootless daemon can't give a container an AppArmor profile of its own, so `curl` in a container gets that profile too, and a devcontainer build that downloads to `/usr/local` fails. Manjikaze adds `file rw /**,` to `/etc/apparmor.d/local/curl`: `curl` may write anywhere, but stays out of SSH and GnuPG keys and AWS credentials.
 
 Workstations that used the root daemon are switched by a migration. It sets up rootless Docker first, and only then stops the root daemon and removes you from the `docker` group, which takes effect when you log in again.
 
