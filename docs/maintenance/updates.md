@@ -68,11 +68,13 @@ At the end, the update checks its log for problems that exit codes don't show:
 
 ## Tools Installed with mise
 
-Some command-line tools lag months behind in the Arch repositories, and some release too often to pin. Manjikaze installs those with [mise](https://mise.jdx.dev): the Scaleway CLI (`scw`) and the [AI agents](../features/ai-agents.md).
+Some command-line tools lag months behind in the Arch repositories, and some release too often to pin. Manjikaze installs those with [mise](https://mise.jdx.dev): the Scaleway CLI (`scw`), SVGO and the [AI agents](../features/ai-agents.md).
+
+Node.js, Python and Yarn follow Manjikaze's [defaults](../features/mise-runtime-manager.md#default-configuration) in `configs/mise.toml` instead. Updates install their newest release within those versions, such as the newest Node.js 24, and they get no links in `~/.local/bin`.
 
 - `configs/mise/<tool>.toml`, named after the mise tool, holds the version. Installing the tool copies it to `~/.config/mise/conf.d/manjikaze-<tool>.toml`, next to your own `~/.config/mise/config.toml`. Manjikaze overwrites that copy, so don't edit it.
 - The version is pinned, as for `scw`, or `latest`, as for the AI agents. Manjikaze takes `latest` to mean the newest release that is at least a day old, so a broken or compromised release has time to come to light. The Cursor CLI is the exception: Cursor publishes only its newest release.
-- `Update installed apps` copies the versions again. Under "mise tools" it lists the versions that aren't installed yet, and the newer releases of the tools on `latest`. They are installed when you proceed with the update.
+- `Update installed apps` copies the versions again. Under "mise tools" it lists the versions that aren't installed yet, the newer releases of the tools on `latest`, and the newer releases of Node.js, Python and Yarn within their versions. They are installed when you proceed with the update.
 - A project can pin another version in its own `mise.toml`, for shells inside that project.
 - Desktop apps and other programs that don't run in a shell with mise active use links in `~/.local/bin` to the programs of Manjikaze's version. For a tool on `latest`, the link follows every upgrade. Manjikaze doesn't put mise's shims on their `PATH`: a shim takes its version from the `mise.toml` or `.tool-versions` of the directory it runs in, so a project could decide what runs on the host.
 - For `scw` and Claude Code, mise checks the download against the checksum file that Scaleway and Anthropic publish. For Codex and the Antigravity CLI, there is no checksum file, so mise compares the download with the checksum that GitHub reports for the release. That catches a damaged download, but not a release that was replaced. Cursor publishes no checksum for its CLI, and its own installer doesn't check one either.

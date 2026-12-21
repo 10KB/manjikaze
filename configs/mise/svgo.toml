@@ -1,0 +1,4 @@
+# Managed by Manjikaze: every update overwrites this file. Manjikaze upgrades "latest" to the
+# newest release that is at least a day old.
+[tools]
+svgo = "latest"

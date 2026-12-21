@@ -1,9 +1,7 @@
 install() {
-    if ! command -v svgo &> /dev/null; then
-        mise exec -- npm install -g svgo
-    fi
+    install_mise_tool svgo
 }
 
 uninstall() {
-    mise exec -- npm uninstall -g svgo
+    uninstall_mise_tool svgo
 }
