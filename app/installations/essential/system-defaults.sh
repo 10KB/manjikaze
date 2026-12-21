@@ -1,4 +1,5 @@
 source "$MANJIKAZE_DIR/lib/webcam-mic.sh"
+source "$MANJIKAZE_DIR/lib/apparmor.sh"
 
 FAST_SHUTDOWN_CONF="/etc/systemd/system.conf.d/10-faster-shutdown.conf"
 
@@ -64,6 +65,8 @@ install() {
 
     configure_autologin_keyring
 
+    allow_curl_writes
+
     source "$MANJIKAZE_DIR/app/security/updates/configure-update-checker.sh"
 
     source "$MANJIKAZE_DIR/app/security/updates/migration-notice.sh"
@@ -80,6 +83,8 @@ uninstall() {
     if is_c920_mic_disabled; then
         enable_c920_mic
     fi
+
+    restrict_curl_writes
 
     source "$MANJIKAZE_DIR/app/security/updates/migration-notice.sh"
     remove_migration_notice
