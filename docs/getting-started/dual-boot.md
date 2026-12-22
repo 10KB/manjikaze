@@ -291,9 +291,12 @@ The entry is a *chainload* entry: it doesn't load Manjikaze itself, but starts M
    GRUB_DEFAULT=0
    GRUB_TIMEOUT=0
    GRUB_TIMEOUT_STYLE=hidden
+   GRUB_DISABLE_OS_PROBER=true
    ```
 
    `GRUB_DEFAULT=0` always starts the first entry. Manjaro's default, `saved`, starts whichever entry you chose last. Without a visible menu, that could keep you on an older kernel or a fallback entry without you noticing.
+
+   `GRUB_DISABLE_OS_PROBER=true` matters if you enabled `os-prober`. When `os-prober` finds another system, GRUB ignores the hidden menu and shows it for 10 seconds anyway. You don't need it here, because you start the other distribution through its own GRUB.
 
    Then regenerate its configuration:
 
