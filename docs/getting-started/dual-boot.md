@@ -16,7 +16,7 @@ Every partitioning step on this page can destroy data if you select the wrong pa
 The standard [installation](installation.md) ("Erase disk" with "Encrypt system") creates this layout:
 
 | Partition | Mounted at | Contains | Encrypted |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | EFI System Partition (ESP), FAT32 | `/boot/efi` | GRUB bootloader in `EFI/Manjaro/grubx64.efi` and a fallback copy in `EFI/boot/bootx64.efi` | No |
 | LUKS partition, ext4 | `/` | Everything else, **including `/boot`**: kernels, initramfs and the GRUB menu | Yes |
 
@@ -39,12 +39,12 @@ Use the **UEFI firmware boot menu** to choose an operating system. Every operati
 
 If the computer has room for two drives, **install each operating system on its own disk**. Each disk then has its own ESP and the systems can't overwrite each other's bootloader files. This is the safest setup, and the only one we recommend for two Manjikaze installations.
 
-You can also add the other operating system to Manjikaze's GRUB menu. See [Adding a GRUB Menu Entry](#adding-a-grub-menu-entry).
+If the other operating system is a Linux distribution you use more than Manjikaze, you can make it the default and start Manjikaze from its menu. See [Starting Another Linux by Default](#starting-another-linux-by-default).
 
 ## Risks and Known Issues
 
 | Risk | What happens | Prevention |
-|---|---|---|
+| --- | --- | --- |
 | Data loss while partitioning | Formatting or deleting the wrong partition destroys an operating system or its data | Back up first. Never format an existing ESP. Check the installer summary before you confirm |
 | BitLocker recovery | Windows asks for the BitLocker recovery key after boot changes: a new bootloader, a changed boot order, disabled Secure Boot, or booting Windows through GRUB | Save the recovery key in Bitwarden and suspend BitLocker before you change anything |
 | Secure Boot | Manjaro does not support Secure Boot, so it must be off. Turning it off changes the TPM measurements BitLocker relies on | Suspend BitLocker before you turn off Secure Boot |
@@ -233,7 +233,7 @@ Windows updates can move Windows Boot Manager back to the top of the boot order.
 
 3. **Restore Manjikaze**
    - The new distribution makes its own GRUB the default, and its GRUB won't list Manjikaze
-   - Start Manjikaze through the firmware boot menu, then [fix the boot order](#fixing-the-boot-order) or [add a menu entry](#adding-a-grub-menu-entry) to the other GRUB
+   - Start Manjikaze through the firmware boot menu, then [fix the boot order](#fixing-the-boot-order). To keep the new distribution as default instead, see [Starting Another Linux by Default](#starting-another-linux-by-default)
 
 ### Second Manjikaze
 
@@ -266,46 +266,46 @@ Two Manjaro installations use the same bootloader folder (`EFI/Manjaro`) and the
    - "Configure Yubikey as MFA for system" is safe to run on both installations
    - If you ever [replace your YubiKey](../security/yubikey.md#replacing-a-faulty-yubikey), both installations keep working, because the new key gets the same secret
 
-## Managing the Boot Menu
+## Starting Another Linux by Default
 
-### Fixing the Boot Order
+After following this guide, the computer starts Manjikaze's GRUB first. You enter the Manjikaze password and then choose an operating system from the menu. If you mostly use another Linux distribution, such as Ubuntu, you need the Manjikaze password even when you don't want to start Manjikaze.
 
-List the firmware boot entries and the current order from Manjikaze:
+This section makes the other Linux distribution the default instead, and adds Manjikaze to its boot menu:
 
-```bash
-efibootmgr
-```
+- The computer starts the other distribution's GRUB, without the Manjikaze password
+- Its menu has a "Manjikaze" entry. Choosing it starts Manjikaze's GRUB, which asks for the Manjikaze password as usual
 
-Put the number of the entry you want as default first, for example:
-
-```bash
-sudo efibootmgr --bootorder 0003,0000,0001
-```
-
-You can also change the order in the UEFI firmware settings. If the Manjikaze entry is missing entirely, follow the Manjaro guide to [restore the GRUB bootloader](https://wiki.manjaro.org/index.php/Restore_the_GRUB_Bootloader).
+This only works with a distribution that uses GRUB. For Windows, use the firmware boot menu to choose an operating system (see [Recommended Approach](#recommended-approach)).
 
 ### Adding a GRUB Menu Entry
 
-A chainload entry starts another operating system's bootloader from GRUB. The other bootloader then handles its own encryption. This works in both directions:
+The other distribution's GRUB doesn't list Manjikaze, because `os-prober` can't look inside the encrypted partition. You add the entry yourself. It is a *chainload* entry: it doesn't load Manjikaze itself, but starts Manjikaze's bootloader from the ESP.
 
-- In **Manjikaze's GRUB**, an entry for another OS is only reachable after entering the Manjikaze password. It is convenient for you, not for other users of the computer
-- In **another distribution's GRUB**, an entry for Manjikaze starts Manjikaze's GRUB, which then asks for the Manjikaze password as usual
+Run these steps **on the other Linux distribution**, not on Manjikaze. Secure Boot must be off, because Manjikaze's bootloader isn't signed.
 
-::: warning BitLocker
-Don't start Windows through GRUB on a BitLocker-encrypted system. GRUB changes the boot measurements BitLocker checks, which can make Windows ask for the recovery key on every start. Use the firmware boot menu for Windows.
-:::
-
-1. **Find the UUID of the ESP**
+1. **Find the UUID of the ESP that contains Manjikaze's bootloader**
 
    ```bash
    lsblk -o NAME,FSTYPE,UUID,MOUNTPOINTS
    ```
 
-   Use the UUID of the `vfat` partition that contains the bootloader, for example `1234-ABCD`.
+   Look for the `vfat` partition and note its UUID, for example `1234-ABCD`.
 
-2. **Add the entry** to the end of `/etc/grub.d/40_custom`. Keep the first lines of that file as they are:
+   - If both systems share one ESP, it is the partition mounted on `/boot/efi`
+   - If Manjikaze is on its own disk, use the `vfat` partition on Manjikaze's disk instead. It usually has no mount point
+
+   To check that you have the right partition, look for Manjikaze's bootloader on it. For the shared ESP:
 
    ```bash
+   ls /boot/efi/EFI/Manjaro/grubx64.efi
+   ```
+
+2. **Add the entry** in a new file, `/etc/grub.d/09_manjikaze`. GRUB builds its menu from the scripts in `/etc/grub.d/` in the order of their numbers. The Ubuntu entries come from `10_linux`, so the number `09` puts Manjikaze at the top of the menu. Replace `1234-ABCD` with the UUID from step 1:
+
+   ```bash
+   sudo tee /etc/grub.d/09_manjikaze > /dev/null << 'EOF'
+   #!/bin/sh
+   exec tail -n +3 $0
    menuentry "Manjikaze" {
        insmod part_gpt
        insmod fat
@@ -313,21 +313,68 @@ Don't start Windows through GRUB on a BitLocker-encrypted system. GRUB changes t
        search --no-floppy --fs-uuid --set=root 1234-ABCD
        chainloader /EFI/Manjaro/grubx64.efi
    }
+   EOF
+   sudo chmod +x /etc/grub.d/09_manjikaze
    ```
 
-   The `chainloader` path is relative to the ESP. Common paths:
+   The first two lines make the script print everything below them into the GRUB menu. Keep them as they are.
 
-   | Operating system | Bootloader path |
-   |---|---|
-   | Manjikaze | `/EFI/Manjaro/grubx64.efi` |
-   | Ubuntu | `/EFI/ubuntu/shimx64.efi` |
-   | Windows | `/EFI/Microsoft/Boot/bootmgfw.efi` |
+3. **Show the menu without a timeout**
 
-3. **Regenerate the GRUB configuration**
+   Ubuntu hides its menu when it is the only operating system it finds. Set these values in `/etc/default/grub`:
+
+   ```bash
+   GRUB_TIMEOUT_STYLE=menu
+   GRUB_TIMEOUT=-1
+   ```
+
+   GRUB then shows the menu at every start and waits until you choose an entry. Manjikaze is at the top, followed by Ubuntu.
+
+4. **Regenerate the GRUB configuration**
 
    ```bash
    sudo update-grub
    ```
+
+   On distributions without `update-grub`, use `sudo grub-mkconfig -o /boot/grub/grub.cfg`.
+
+5. **Test the entry**
+
+   Reboot and start the other distribution through the firmware boot menu. Choose "Manjikaze" in its GRUB menu and check that Manjikaze asks for its password and starts.
+
+### Fixing the Boot Order
+
+Once the Manjikaze entry works, make the other distribution's bootloader the first entry in the firmware boot order. You can run these commands on either system.
+
+1. **List the boot entries**
+
+   ```bash
+   efibootmgr
+   ```
+
+   The output looks like this:
+
+   ```text
+   BootCurrent: 0000
+   BootOrder: 0000,0001,0002
+   Boot0000* Manjaro
+   Boot0001* ubuntu
+   Boot0002* UEFI: USB Drive
+   ```
+
+   `BootOrder` is the order in which the firmware tries the entries. The number in `Boot0001` is the entry number. In this example Manjikaze ("Manjaro") starts first.
+
+2. **Put the other distribution first**
+
+   Give the entry numbers in the new order. For the example above:
+
+   ```bash
+   sudo efibootmgr --bootorder 0001,0000,0002
+   ```
+
+   Run `efibootmgr` again to check the new `BootOrder`.
+
+You can also change the order in the UEFI firmware settings. The same command puts Manjikaze back in front if another operating system has taken over. If the Manjikaze entry is missing entirely, follow the Manjaro guide to [restore the GRUB bootloader](https://wiki.manjaro.org/index.php/Restore_the_GRUB_Bootloader).
 
 ### Clock Differences
 
