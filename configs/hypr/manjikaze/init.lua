@@ -5,6 +5,9 @@ require("manjikaze.env")
 require("manjikaze.input")
 require("manjikaze.looknfeel")
 require("manjikaze.windows")
+if manjikaze_focus_guard ~= false then
+  require("manjikaze.focus")
+end
 require("manjikaze.monitors")
 require("manjikaze.layouts")
 require("manjikaze.autostart")
