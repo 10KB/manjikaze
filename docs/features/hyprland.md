@@ -65,6 +65,13 @@ The most used shortcuts are below; `Super + K` always shows the complete, curren
 | `Super + drag` | Move window with the mouse, right button resizes |
 | `Alt + Tab` | Next window |
 
+Focus follows the mouse. When an app asks for focus, for example the browser when you click a link in Slack, its window comes to the front and the pointer moves along. Two kinds of apps would keep you from getting away, so they're handled differently:
+
+- An app that pulls focus back right after you move away from it, like a dialog that won't let go, doesn't get it: its workspace turns red in the bar instead. While it keeps asking, that's all it gets, until it has been quiet for 10 seconds.
+- An app that closes a window and opens the next one while you work in another app, like a browser opening a window for every Playwright test, opens it without focus on the workspace of the window it closed. You can keep working, or switch to another workspace, while the tests run.
+
+To turn this off, set `manjikaze_focus_guard = false` before `require("manjikaze")` in your configuration.
+
 ### Workspaces
 
 | Shortcut | Action |
